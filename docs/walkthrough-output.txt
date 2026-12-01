@@ -1,0 +1,15 @@
+Fresh process: GET /devices -> []; GET /alerts -> []
+POST /devices -> HTTP 201; device_id=RTR-101; status=online
+PATCH #1 /devices/RTR-101/status   {"status":"offline"} -> HTTP 200
+PATCH #2 /devices/RTR-101/status   {"status":"offline"} -> HTTP 200
+GET /alerts -> HTTP 200
+[
+  {
+    "device_id": "RTR-101",
+    "message": "Device RTR-101 changed from online to offline.",
+    "timestamp": "2026-12-01T14:47:29.200763Z"
+  }
+]
+
+PASS: exactly 1 alert after 2 offline updates.
+POST /devices (same ID again) -> HTTP 409
