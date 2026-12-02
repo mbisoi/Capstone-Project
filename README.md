@@ -1,11 +1,11 @@
 # NetPulse
 
-A FastAPI application for registering network devices, updating their status
-and recording offline alerts. It uses in-memory storage, not a database.
+A small FastAPI network-monitoring learning project. It uses in-memory storage
+and simulated probes: it does not contact real devices or use a database.
 
-## Run
+## Run the project
 
-Open the NetPulse folder in VS Code and run:
+From the NetPulse project folder:
 
 ```bash
 python3 -m venv .venv
@@ -14,91 +14,69 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --reload
 ```
 
-Select `.venv/bin/python` using **Python: Select Interpreter** in VS Code.
-Open http://127.0.0.1:8000/docs to use Swagger.
+Open http://127.0.0.1:8000/docs to use Swagger. Select `.venv/bin/python` as
+the VS Code interpreter. Device and alert data are cleared when the server
+restarts; use one server process.
 
-Device and alert data are cleared when the server restarts. Run one worker.
+## Hands-on 1 — Network monitoring API
 
-## Endpoints
+Completed the original device-monitoring API with these six endpoints:
 
-| Method | Endpoint | Purpose |
+| Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/devices` | Register a device (201; 409 for duplicate ID) |
-| GET | `/devices` | List devices |
+| POST | `/devices` | Register a router, switch or server (201) |
+| GET | `/devices` | List registered devices |
 | GET | `/devices/{device_id}` | Get a device (404 if missing) |
-| PATCH | `/devices/{device_id}/status` | Update status (404 if missing) |
-| GET | `/alerts` | List alerts |
-| GET | `/health` | Return `{"status":"ok"}` |
+| PATCH | `/devices/{device_id}/status` | Change a device's status |
+| GET | `/alerts` | List offline-transition alerts |
+| GET | `/health` | Check application health |
 
-Invalid input returns 422. Device types are `router`, `switch` and `server`.
-Status is `online` or `offline`, defaulting to `online`. IP addresses must be IPv4.
+Device IDs must be unique (409 if already registered). Device types are
+`router`, `switch` or `server`; status is `online` or `offline`; IP addresses
+must be valid IPv4 addresses. Invalid input returns 422.
 
-FastAPI generates `/openapi.json` from the routes and Pydantic models.
-Swagger uses it to display the API documentation and request examples.
+The service records an alert only when a stored device changes from `online`
+to `offline`. Registering a device as offline or repeating an offline update
+does not create another alert.
 
-## Try it in Swagger
+## Hands-on 2 — Python backend fundamentals
 
-1. Register a device using **POST /devices**:
+Extended the same application without removing the Hands-on 1 endpoints:
 
-   ```json
-   {
-     "device_id": "RTR-101",
-     "name": "Branch Router",
-     "device_type": "router",
-     "ip_address": "192.168.10.1",
-     "status": "online"
-   }
-   ```
+- Added a `DeviceRepository` protocol for the existing in-memory repository.
+- Added **GET `/devices/summary`** for total devices, online/offline counts and
+  sorted unique device types.
+- Centralized duplicate-device (409) and missing-device (404) responses in
+  FastAPI exception handlers. Validation errors still return 422.
+- Added **GET `/devices/{device_id}/probe`**, a simulated asynchronous check.
+  It does not contact a device, change its status or create alerts.
+- Added `python -m examples.async_probe_demo` to compare three sequential
+  simulated waits with three concurrent waits. On this machine, the runs took
+  about 0.60 and 0.20 seconds respectively.
 
-2. Use **PATCH /devices/{device_id}/status** with `RTR-101` and this body twice:
+There are now eight API endpoints in total.
 
-   ```json
-   {"status": "offline"}
-   ```
+## Tests
 
-3. Use **GET /alerts**. There is exactly one alert.
-
-Registering an offline device creates no alert. Another online-to-offline
-transition after recovery creates a new alert.
-
-## Screenshots
-
-### Six Swagger endpoints
-
-![Six Swagger endpoints](docs/images/01-swagger-endpoints.png)
-
-### Successful registration - HTTP 201
-
-![Successful registration](docs/images/02-registration.png)
-
-### One alert after two offline updates
-
-![One offline alert](docs/images/03-offline-alert.png)
-
-### Test results
-
-Run from the project root:
+Run the automated tests from the project folder:
 
 ```bash
-source .venv/bin/activate
 python -m pytest -q
 ```
 
-![Pytest terminal output](docs/images/04-pytest.png)
-
-19 tests passed, with one dependency deprecation warning.
-Each test uses fresh in-memory storage.
+The tests use fresh in-memory repositories. They cover registration, errors,
+status transitions, summaries, probe results and API behavior. The current
+suite passes **24 tests**.
 
 ## Architecture
 
-- **Routes:** Accept HTTP requests and translate errors into 404 or 409 responses.
-- **Service:** Applies registration rules and detects online-to-offline transitions.
-- **Repository:** Stores devices and alerts in a dictionary and list, returning copies.
-- **Event:** Creates the offline alert message and UTC timestamp, then saves it
-  through the repository.
-- **Models:** Validate request fields and define response data.
+- **Routes:** Handle HTTP requests and return API responses.
+- **Service:** Enforces device rules, calculates summaries and detects status
+  transitions without depending on HTTP.
+- **Repository:** Stores device and alert data in memory and returns copies.
+  Its protocol describes the methods a replacement repository must provide.
+- **Events:** Record an alert after an online-to-offline transition.
+- **Probe:** Demonstrates asynchronous waiting without real network access.
 
-NetPulse is a modular monolith: all layers run together as one FastAPI application.
-A database repository can later replace the in-memory repository by keeping the
-same methods and updating the service's repository type, without changing its
-business rules.
+These modules run together as one modular monolith. The repository can later
+be replaced with another implementation while keeping the service rules.

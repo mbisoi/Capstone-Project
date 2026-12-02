@@ -1,15 +1,17 @@
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
 
-from app.models import DeviceCreate
+from app.models import DeviceCreate, DeviceSummary
 from app.repositories.device_repository import InMemoryDeviceRepository
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
     DeviceService,
 )
+from app.services.probe import simulate_device_probe
 
 
 @pytest.fixture
@@ -38,6 +40,50 @@ def test_registration(service, device):
     assert registered.status == "online"
     assert service.get(device.device_id) == registered
     assert service.list() == [registered]
+
+
+def test_empty_device_summary(service):
+    assert service.get_device_summary() == DeviceSummary(
+        total_devices=0,
+        online_count=0,
+        offline_count=0,
+        device_types=[],
+    )
+
+
+def test_device_summary_counts_and_sorts_unique_types(service, device):
+    service.register(device)
+    service.register(
+        DeviceCreate(
+            device_id="SW-102",
+            name="Floor Switch",
+            device_type="switch",
+            ip_address="192.168.10.2",
+        )
+    )
+    service.register(
+        DeviceCreate(
+            device_id="RTR-103",
+            name="Backup Router",
+            device_type="router",
+            ip_address="192.168.10.3",
+        )
+    )
+
+    summary = service.get_device_summary()
+    assert summary == DeviceSummary(
+        total_devices=3,
+        online_count=3,
+        offline_count=0,
+        device_types=["router", "switch"],
+    )
+
+    service.update_status("RTR-101", "offline")
+    summary = service.get_device_summary()
+    assert summary.total_devices == 3
+    assert summary.online_count == 2
+    assert summary.offline_count == 1
+    assert summary.device_types == ["router", "switch"]
 
 
 def test_duplicate_registration(service, device):
@@ -131,3 +177,12 @@ def test_concurrent_offline_updates_create_one_alert(service, device):
         )
     assert all(update.status == "offline" for update in updates)
     assert len(service.list_alerts()) == 1
+
+
+def test_simulated_probe_result():
+    result = asyncio.run(simulate_device_probe("RTR-101"))
+    assert result.model_dump() == {
+        "device_id": "RTR-101",
+        "reachable": True,
+        "simulated": True,
+    }

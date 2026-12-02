@@ -5,8 +5,14 @@ from __future__ import annotations
 from threading import RLock
 
 from app.events import create_offline_alert
-from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus
-from app.repositories.device_repository import InMemoryDeviceRepository
+from app.models import (
+    AlertResponse,
+    DeviceCreate,
+    DeviceResponse,
+    DeviceStatus,
+    DeviceSummary,
+)
+from app.repositories.contracts import DeviceRepository
 
 
 class DeviceAlreadyExistsError(Exception):
@@ -18,7 +24,7 @@ class DeviceNotFoundError(Exception):
 
 
 class DeviceService:
-    def __init__(self, repository: InMemoryDeviceRepository) -> None:
+    def __init__(self, repository: DeviceRepository) -> None:
         self.repository = repository
         self._lock = RLock()
 
@@ -33,6 +39,20 @@ class DeviceService:
     def list(self) -> list[DeviceResponse]:
         with self._lock:
             return self.repository.list_devices()
+
+    def get_device_summary(self) -> DeviceSummary:
+        with self._lock:
+            devices = self.repository.list_devices()
+            status_counts = {"online": 0, "offline": 0}
+            for device in devices:
+                status_counts[device.status] += 1
+            device_types = sorted({device.device_type for device in devices})
+            return DeviceSummary(
+                total_devices=len(devices),
+                online_count=status_counts["online"],
+                offline_count=status_counts["offline"],
+                device_types=device_types,
+            )
 
     def get(self, device_id: str) -> DeviceResponse:
         with self._lock:
