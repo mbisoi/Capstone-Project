@@ -1,7 +1,8 @@
 """Translate HTTP requests into service calls."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
+from app.dependencies import get_device_service
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -10,16 +11,20 @@ from app.models import (
     ProbeResponse,
     StatusUpdate,
 )
-from app.repositories.device_repository import InMemoryDeviceRepository
 from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter()
-repository = InMemoryDeviceRepository()
-service = DeviceService(repository)
 
 NOT_FOUND = {404: {"description": "Device ID was not found."}}
 CONFLICT = {409: {"description": "Device ID is already registered."}}
+
+
+def get_probe_device(
+    device_id: str,
+    service: DeviceService = Depends(get_device_service, scope="function"),
+) -> DeviceResponse:
+    return service.get(device_id)
 
 
 @router.post(
@@ -29,13 +34,18 @@ CONFLICT = {409: {"description": "Device ID is already registered."}}
     responses=CONFLICT,
     tags=["Devices"],
 )
-def register_device(device: DeviceCreate) -> DeviceResponse:
+def register_device(
+    device: DeviceCreate,
+    service: DeviceService = Depends(get_device_service, scope="function"),
+) -> DeviceResponse:
     """Register a router, switch or server."""
     return service.register(device)
 
 
 @router.get("/devices", response_model=list[DeviceResponse], tags=["Devices"])
-def list_devices() -> list[DeviceResponse]:
+def list_devices(
+    service: DeviceService = Depends(get_device_service, scope="function"),
+) -> list[DeviceResponse]:
     """List all registered devices."""
     return service.list()
 
@@ -43,7 +53,9 @@ def list_devices() -> list[DeviceResponse]:
 @router.get(
     "/devices/summary", response_model=DeviceSummary, tags=["Devices"]
 )
-def get_device_summary() -> DeviceSummary:
+def get_device_summary(
+    service: DeviceService = Depends(get_device_service, scope="function"),
+) -> DeviceSummary:
     """Summarize device counts and registered device types."""
     return service.get_device_summary()
 
@@ -54,7 +66,10 @@ def get_device_summary() -> DeviceSummary:
     responses=NOT_FOUND,
     tags=["Devices"],
 )
-def get_device(device_id: str) -> DeviceResponse:
+def get_device(
+    device_id: str,
+    service: DeviceService = Depends(get_device_service, scope="function"),
+) -> DeviceResponse:
     """Get one device by its ID."""
     return service.get(device_id)
 
@@ -65,10 +80,11 @@ def get_device(device_id: str) -> DeviceResponse:
     responses=NOT_FOUND,
     tags=["Devices"],
 )
-async def probe_device(device_id: str) -> ProbeResponse:
+async def probe_device(
+    device: DeviceResponse = Depends(get_probe_device, scope="function"),
+) -> ProbeResponse:
     """Simulate a non-invasive asynchronous device check."""
-    service.get(device_id)
-    return await simulate_device_probe(device_id)
+    return await simulate_device_probe(device.device_id)
 
 
 @router.patch(
@@ -77,13 +93,19 @@ async def probe_device(device_id: str) -> ProbeResponse:
     responses=NOT_FOUND,
     tags=["Devices"],
 )
-def update_device_status(device_id: str, update: StatusUpdate) -> DeviceResponse:
+def update_device_status(
+    device_id: str,
+    update: StatusUpdate,
+    service: DeviceService = Depends(get_device_service, scope="function"),
+) -> DeviceResponse:
     """Update status; only an online-to-offline transition records an alert."""
     return service.update_status(device_id, update.status)
 
 
 @router.get("/alerts", response_model=list[AlertResponse], tags=["Alerts"])
-def list_alerts() -> list[AlertResponse]:
+def list_alerts(
+    service: DeviceService = Depends(get_device_service, scope="function"),
+) -> list[AlertResponse]:
     """List recorded offline-transition alerts."""
     return service.list_alerts()
 

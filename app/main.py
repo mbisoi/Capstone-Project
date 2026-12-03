@@ -1,22 +1,34 @@
 """Run with: python -m uvicorn app.main:app --reload."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
+from app.db.database import create_tables
 from app.routes.devices import router
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
 )
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    create_tables()
+    yield
+
+
 app = FastAPI(
     title="NetPulse",
     version="1.0.0",
     description=(
-        "A layered, in-memory network device monitoring lab. "
-        "No real device polling or database. Data resets on process restart."
+        "A layered network device monitoring lab using local SQLite storage. "
+        "Device probes are simulated and do not contact real devices."
     ),
+    lifespan=lifespan,
 )
 
 

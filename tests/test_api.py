@@ -2,16 +2,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.repositories.device_repository import InMemoryDeviceRepository
-from app.routes import devices
-from app.services.device_service import DeviceService
 
 
 @pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setattr(
-        devices, "service", DeviceService(InMemoryDeviceRepository())
-    )
+def client(isolated_session_factory):
     with TestClient(app) as test_client:
         yield test_client
 

@@ -1,7 +1,7 @@
 # NetPulse
 
-A small FastAPI network-monitoring learning project. It uses in-memory storage
-and simulated probes: it does not contact real devices or use a database.
+A small FastAPI network-monitoring learning project. Hands-on 3 adds local
+SQLite persistence; probes remain simulated and do not contact real devices.
 
 ## Run the project
 
@@ -15,8 +15,9 @@ python -m uvicorn app.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs to use Swagger. Select `.venv/bin/python` as
-the VS Code interpreter. Device and alert data are cleared when the server
-restarts; use one server process.
+the VS Code interpreter. Device and alert data persist in `netpulse.db` across
+server restarts. The database file is local and ignored by Git; use one server
+process.
 
 ## Hands-on 1 — Network monitoring API
 
@@ -56,6 +57,34 @@ Extended the same application without removing the Hands-on 1 endpoints:
 
 There are now eight API endpoints in total.
 
+## Hands-on 3 — Database integration and Python runtime
+
+Replaced the in-memory repository in application wiring with a SQLAlchemy
+repository that implements the existing `DeviceRepository` protocol. The
+`DeviceService`, routes, response models and eight endpoints retain their
+existing contracts.
+
+- SQLite stores devices and alerts in the local `netpulse.db` file. Tables are
+  created when the application starts; no database server or migrations are
+  required.
+- A request-scoped SQLAlchemy session is shared through the service and
+  repository for each request. It commits once on success, rolls back on an
+  exception, and always closes. Neither routes nor the service commit.
+- An online-to-offline status update and its alert are staged in the same
+  transaction, so both persist together or neither does.
+- The test suite uses a fresh temporary SQLite database, not the app's local
+  database. It covers persistence across sessions and rollback behavior.
+- `python -m examples.sqlite_crud_demo` demonstrates create, read, update and
+  delete against a disposable database. NetPulse has no public DELETE endpoint.
+
+### ASGI and WSGI
+
+Uvicorn is the ASGI server and FastAPI is the ASGI application it runs. ASGI
+supports asynchronous endpoints such as the simulated probe. Database lookups
+use synchronous route handlers or a synchronous dependency, keeping synchronous
+SQLAlchemy calls outside the async event loop. This differs from the older
+WSGI interface, which is synchronous.
+
 ## Tests
 
 Run the automated tests from the project folder:
@@ -64,17 +93,19 @@ Run the automated tests from the project folder:
 python -m pytest -q
 ```
 
-The tests use fresh in-memory repositories. They cover registration, errors,
-status transitions, summaries, probe results and API behavior. The current
-suite passes **24 tests**.
+The tests use fresh in-memory repositories for service-rule unit tests and
+temporary SQLite files for API/database tests. They cover registration,
+errors, status transitions, summaries, probes, persistence and rollback.
+The current suite passes **26 tests**.
 
 ## Architecture
 
 - **Routes:** Handle HTTP requests and return API responses.
 - **Service:** Enforces device rules, calculates summaries and detects status
   transitions without depending on HTTP.
-- **Repository:** Stores device and alert data in memory and returns copies.
-  Its protocol describes the methods a replacement repository must provide.
+- **Repository:** Implements the storage contract. Hands-on 1 and 2 used
+  in-memory storage; Hands-on 3 uses SQLAlchemy and SQLite. The service rules
+  do not depend on either implementation.
 - **Events:** Record an alert after an online-to-offline transition.
 - **Probe:** Demonstrates asynchronous waiting without real network access.
 
