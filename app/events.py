@@ -2,8 +2,13 @@
 
 from datetime import datetime, timezone
 
+import structlog
+
+from app.logging_config import safe_device_id
 from app.models import AlertResponse
 from app.repositories.contracts import DeviceRepository
+
+logger = structlog.get_logger("netpulse.events")
 
 
 def create_offline_alert(
@@ -15,4 +20,8 @@ def create_offline_alert(
             message=f"Device {device_id} changed from online to offline.",
             timestamp=datetime.now(timezone.utc),
         )
+    )
+    logger.info(
+        "offline_alert_created",
+        device_id=safe_device_id(device_id),
     )

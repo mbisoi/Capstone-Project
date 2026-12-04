@@ -85,6 +85,41 @@ use synchronous route handlers or a synchronous dependency, keeping synchronous
 SQLAlchemy calls outside the async event loop. This differs from the older
 WSGI interface, which is synchronous.
 
+## Hands-on 4 — Structured logging and request tracing
+
+Application events are emitted as one JSON record each. The request middleware
+accepts a safe `X-Request-ID` value (1–64 letters, numbers, underscores or
+hyphens), or generates one, then returns it in the response header. The same
+ID is included in application events for that request.
+
+Example fields:
+
+```json
+{
+  "event": "device_status_changed",
+  "level": "info",
+  "timestamp": "2026-12-04T03:55:36.602012Z",
+  "request_id": "lab-trace-401",
+  "device_id": "RTR-LOG-401",
+  "previous_status": "online",
+  "status": "offline"
+}
+```
+
+- **INFO:** registration requests/results, status changes, created alerts and
+  completed requests with route, status code and duration.
+- **WARNING:** handled missing-device (404) and duplicate-device (409) errors.
+- **ERROR:** unexpected failures with exception type and stack frames; the
+  exception message is omitted from the structured event.
+- Exact sensitive keys `password`, `token`, `api_key`, `authorization` and
+  `secret` are masked case-insensitively as a last-resort safety net.
+
+`request_id` identifies one HTTP request; `device_id` identifies the device
+involved. Do not log request bodies, credentials, personal data or nested
+sensitive data. The redaction processor only masks configured top-level keys.
+The synchronous SQLAlchemy operations continue to run in synchronous FastAPI
+routes/dependencies, rather than blocking the async probe's event loop.
+
 ## Tests
 
 Run the automated tests from the project folder:
@@ -96,7 +131,8 @@ python -m pytest -q
 The tests use fresh in-memory repositories for service-rule unit tests and
 temporary SQLite files for API/database tests. They cover registration,
 errors, status transitions, summaries, probes, persistence and rollback.
-The current suite passes **26 tests**.
+They also check request-ID handling, correlated JSON events, handled errors,
+and redaction. The current suite passes **32 tests**.
 
 ## Architecture
 

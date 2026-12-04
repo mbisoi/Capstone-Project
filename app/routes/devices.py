@@ -1,8 +1,10 @@
 """Translate HTTP requests into service calls."""
 
 from fastapi import APIRouter, Depends, status
+import structlog
 
 from app.dependencies import get_device_service
+from app.logging_config import safe_device_id
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -15,6 +17,7 @@ from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter()
+logger = structlog.get_logger("netpulse.routes")
 
 NOT_FOUND = {404: {"description": "Device ID was not found."}}
 CONFLICT = {409: {"description": "Device ID is already registered."}}
@@ -39,6 +42,10 @@ def register_device(
     service: DeviceService = Depends(get_device_service, scope="function"),
 ) -> DeviceResponse:
     """Register a router, switch or server."""
+    logger.info(
+        "device_registration_requested",
+        device_id=safe_device_id(device.device_id),
+    )
     return service.register(device)
 
 
