@@ -132,7 +132,7 @@ The tests use fresh in-memory repositories for service-rule unit tests and
 temporary SQLite files for API/database tests. They cover registration,
 errors, status transitions, summaries, probes, persistence and rollback.
 They also check request-ID handling, correlated JSON events, handled errors,
-and redaction. The current suite passes **38 tests**.
+and redaction. The current suite passes **39 tests**.
 
 ## Hands-on 5 — Searchable inventory and demo data
 
@@ -161,6 +161,17 @@ npm install
 npm run build
 npm run dev
 ```
+
+## Hands-on 6 — Device registration and API-backed filters
+
+The React dashboard's **Add device** form posts the device ID, name, type and
+IPv4 address to `POST /devices`; the API applies its normal validation and
+registers new devices as online. Duplicate IDs and invalid requests show the
+API error, and a successful registration refreshes the counts and inventory.
+Search, status and device-type controls send their selected filters to
+`GET /devices`. Summary cards always reflect the full inventory, even when
+the table is filtered. Clear filters restores the complete list. This level
+does not add pagination controls or status editing.
 
 ## Architecture
 

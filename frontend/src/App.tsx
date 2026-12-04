@@ -1,65 +1,48 @@
 import { useEffect, useState } from 'react'
+import AddDeviceForm from './AddDeviceForm'
+import {
+  listDevices,
+  isDeviceStatus,
+  isDeviceType,
+  type Device,
+  type DeviceStatus,
+  type DeviceType,
+} from './api'
 import './App.css'
 
-type Device = {
-  device_id: string
-  name: string
-  device_type: 'router' | 'switch' | 'server'
-  ip_address: string
-  status: 'online' | 'offline'
-}
-
-function isDevice(value: unknown): value is Device {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'device_id' in value &&
-    typeof value.device_id === 'string' &&
-    'name' in value &&
-    typeof value.name === 'string' &&
-    'device_type' in value &&
-    (value.device_type === 'router' ||
-      value.device_type === 'switch' ||
-      value.device_type === 'server') &&
-    'ip_address' in value &&
-    typeof value.ip_address === 'string' &&
-    'status' in value &&
-    (value.status === 'online' || value.status === 'offline')
-  )
-}
-
-async function fetchDevices(signal: AbortSignal): Promise<Device[]> {
-  const response = await fetch('/devices', { signal })
-  if (!response.ok) {
-    throw new Error(`The API returned HTTP ${response.status}.`)
-  }
-
-  const payload: unknown = await response.json()
-  if (!Array.isArray(payload)) {
-    throw new Error('The API returned an invalid device list.')
-  }
-
-  const devices = payload.filter(isDevice)
-  if (devices.length !== payload.length) {
-    throw new Error('The API returned an invalid device record.')
-  }
-  return devices
-}
-
 function App() {
-  const [devices, setDevices] = useState<Device[]>([])
+  const [allDevices, setAllDevices] = useState<Device[]>([])
+  const [visibleDevices, setVisibleDevices] = useState<Device[]>([])
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<DeviceStatus | ''>('')
+  const [typeFilter, setTypeFilter] = useState<DeviceType | ''>('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [isFormOpen, setIsFormOpen] = useState(false)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
 
-    void fetchDevices(controller.signal)
-      .then(setDevices)
+    void Promise.all([
+      listDevices({}, controller.signal),
+      listDevices(
+        {
+          search,
+          status: statusFilter || undefined,
+          device_type: typeFilter || undefined,
+        },
+        controller.signal,
+      ),
+    ])
+      .then(([inventory, filtered]) => {
+        setAllDevices(inventory)
+        setVisibleDevices(filtered)
+        setError(null)
+      })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setDevices([])
           setError(
             cause instanceof Error
               ? cause.message
@@ -74,12 +57,42 @@ function App() {
       })
 
     return () => controller.abort()
-  }, [reloadKey])
+  }, [reloadKey, search, statusFilter, typeFilter])
 
-  const onlineCount = devices.filter((device) => device.status === 'online').length
-  const offlineCount = devices.filter(
+  const onlineCount = allDevices.filter(
+    (device) => device.status === 'online',
+  ).length
+  const offlineCount = allDevices.filter(
     (device) => device.status === 'offline',
   ).length
+
+  function startLoading() {
+    setIsLoading(true)
+    setError(null)
+    setSuccessMessage(null)
+  }
+
+  function retryLoading() {
+    startLoading()
+    setReloadKey((key) => key + 1)
+  }
+
+  function clearFilters() {
+    startLoading()
+    setSearch('')
+    setStatusFilter('')
+    setTypeFilter('')
+  }
+
+  function handleDeviceAdded(device: Device) {
+    setIsFormOpen(false)
+    setSuccessMessage(`Device “${device.name}” was added successfully.`)
+    setIsLoading(true)
+    setError(null)
+    setReloadKey((key) => key + 1)
+  }
+
+  const hasActiveFilters = Boolean(search.trim() || statusFilter || typeFilter)
 
   return (
     <main className="dashboard">
@@ -92,11 +105,36 @@ function App() {
           <h1>NetPulse</h1>
           <p className="subtitle">Live device inventory and status overview</p>
         </div>
-        <span className="source-label">
-          <span className="source-dot" aria-hidden="true" />
-          FastAPI inventory
-        </span>
+        <div className="header-actions">
+          <span className="source-label">
+            <span className="source-dot" aria-hidden="true" />
+            FastAPI inventory
+          </span>
+          <button
+            className="primary-button"
+            onClick={() => {
+              setSuccessMessage(null)
+              setIsFormOpen(true)
+            }}
+            type="button"
+          >
+            Add device
+          </button>
+        </div>
       </header>
+
+      {successMessage && (
+        <p className="success-message" role="status">
+          {successMessage}
+        </p>
+      )}
+
+      {isFormOpen && (
+        <AddDeviceForm
+          onCancel={() => setIsFormOpen(false)}
+          onSuccess={handleDeviceAdded}
+        />
+      )}
 
       <section aria-labelledby="summary-heading" className="summary-section">
         <div className="section-heading">
@@ -109,7 +147,7 @@ function App() {
         <div className="summary-grid">
           <SummaryCard
             label="Total devices"
-            value={isLoading || error ? '—' : devices.length}
+            value={isLoading || error ? '—' : allDevices.length}
             className="total-card"
           />
           <SummaryCard
@@ -133,9 +171,71 @@ function App() {
           </div>
           {!isLoading && !error && (
             <span className="record-count">
-              {devices.length} {devices.length === 1 ? 'device' : 'devices'}
+              {visibleDevices.length}{' '}
+              {visibleDevices.length === 1 ? 'device' : 'devices'}
             </span>
           )}
+        </div>
+
+        <div
+          aria-label="Filter device inventory"
+          className="filter-toolbar"
+          role="group"
+        >
+          <label className="search-field" htmlFor="device-search">
+            <span className="visually-hidden">Search devices</span>
+            <input
+              id="device-search"
+              onChange={(event) => {
+                startLoading()
+                setSearch(event.target.value)
+              }}
+              placeholder="Search by name, ID, type, or IP"
+              type="search"
+              value={search}
+            />
+          </label>
+          <label className="filter-field" htmlFor="status-filter">
+            <span className="visually-hidden">Filter by status</span>
+            <select
+              id="status-filter"
+              onChange={(event) => {
+                startLoading()
+                const value = event.currentTarget.value
+                setStatusFilter(isDeviceStatus(value) ? value : '')
+              }}
+              value={statusFilter}
+            >
+              <option value="">All statuses</option>
+              <option value="online">Online</option>
+              <option value="offline">Offline</option>
+            </select>
+          </label>
+          <label className="filter-field" htmlFor="type-filter">
+            <span className="visually-hidden">Filter by device type</span>
+            <select
+              id="type-filter"
+              onChange={(event) => {
+                startLoading()
+                const value = event.currentTarget.value
+                setTypeFilter(isDeviceType(value) ? value : '')
+              }}
+              value={typeFilter}
+            >
+              <option value="">All types</option>
+              <option value="router">Router</option>
+              <option value="switch">Switch</option>
+              <option value="server">Server</option>
+            </select>
+          </label>
+          <button
+            className="clear-button"
+            disabled={!hasActiveFilters}
+            onClick={clearFilters}
+            type="button"
+          >
+            Clear filters
+          </button>
         </div>
 
         <div className="table-scroll">
@@ -165,25 +265,23 @@ function App() {
                     <p role="alert">Couldn’t load devices: {error}</p>
                     <button
                       className="retry-button"
-                      onClick={() => {
-                        setIsLoading(true)
-                        setError(null)
-                        setReloadKey((key) => key + 1)
-                      }}
+                      onClick={retryLoading}
                       type="button"
                     >
                       Try again
                     </button>
                   </td>
                 </tr>
-              ) : devices.length === 0 ? (
+              ) : visibleDevices.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="state-cell">
-                    No devices are registered yet.
+                    {hasActiveFilters
+                      ? 'No devices match these filters.'
+                      : 'No devices are registered yet. Add a device to get started.'}
                   </td>
                 </tr>
               ) : (
-                devices.map((device) => (
+                visibleDevices.map((device) => (
                   <tr key={device.device_id}>
                     <td className="device-id">{device.device_id}</td>
                     <td className="device-name">{device.name}</td>

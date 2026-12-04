@@ -124,6 +124,43 @@ def test_list_devices_filters_searches_and_paginates(client):
     ] == ["RTR-002", "SRV-001"]
 
 
+def test_list_devices_combines_filters_and_returns_empty_matches(client):
+    devices = [
+        {
+            "device_id": "RTR-CHENNAI-01",
+            "name": "Chennai Edge Router",
+            "device_type": "router",
+            "ip_address": "192.168.80.10",
+            "status": "online",
+        },
+        {
+            "device_id": "RTR-CHENNAI-02",
+            "name": "Chennai Backup Router",
+            "device_type": "router",
+            "ip_address": "192.168.80.11",
+            "status": "offline",
+        },
+        {
+            "device_id": "SW-CHENNAI-01",
+            "name": "Chennai Floor Switch",
+            "device_type": "switch",
+            "ip_address": "10.20.80.21",
+            "status": "online",
+        },
+    ]
+    for device in devices:
+        assert client.post("/devices", json=device).status_code == 201
+
+    filtered = client.get(
+        "/devices?search=Chennai&status=online&device_type=router"
+    )
+    assert filtered.status_code == 200
+    assert [device["device_id"] for device in filtered.json()] == [
+        "RTR-CHENNAI-01"
+    ]
+    assert client.get("/devices?search=NoSuchDevice").json() == []
+
+
 def test_offset_without_limit_uses_default_page_size(client):
     for index in range(1, 22):
         response = client.post(
