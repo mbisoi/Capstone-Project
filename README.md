@@ -232,7 +232,7 @@ rows or other alerts; it also requires the three matching devices to exist.
 Backups and the local database should not be committed or included in a
 source archive.
 
-## Authentication and secure coding
+## Hands-on 8 — Authentication and secure coding
 
 The assessment and remaining limitations are in
 [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md). Back up `netpulse.db` before
