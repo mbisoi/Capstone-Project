@@ -27,6 +27,7 @@ def test_six_endpoints_and_contract(client):
         ("get", "/devices/{device_id}/probe"),
         ("patch", "/devices/{device_id}/status"),
         ("get", "/alerts"),
+        ("get", "/analytics/devices"),
         ("get", "/health"),
     }
     assert "409" in schema["paths"]["/devices"]["post"]["responses"]

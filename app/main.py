@@ -20,6 +20,7 @@ from app.logging_config import (
     safe_device_id,
 )
 from app.routes.devices import router
+from app.routes.analytics import router as analytics_router
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
@@ -128,3 +129,4 @@ async def unexpected_error_handler(
 
 
 app.include_router(router)
+app.include_router(analytics_router)

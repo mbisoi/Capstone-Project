@@ -132,7 +132,7 @@ The tests use fresh in-memory repositories for service-rule unit tests and
 temporary SQLite files for API/database tests. They cover registration,
 errors, status transitions, summaries, probes, persistence and rollback.
 They also check request-ID handling, correlated JSON events, handled errors,
-and redaction. The current suite passes **39 tests**.
+and redaction. The current suite passes **45 tests**.
 
 ## Hands-on 5 — Searchable inventory and demo data
 
@@ -172,6 +172,65 @@ Search, status and device-type controls send their selected filters to
 `GET /devices`. Summary cards always reflect the full inventory, even when
 the table is filtered. Clear filters restores the complete list. This level
 does not add pagination controls or status editing.
+
+## Hands-on 7 — SQLite device and alert analytics
+
+`GET /analytics/devices` is a read-only analytics endpoint. It returns device
+totals, online/offline counts grouped by device type, the total number of
+alert rows, alert counts for every device (including zero), devices with more
+than one alert, and the latest alert for each device that has alerts. Latest
+alerts are ordered by timestamp descending; ties use the larger alert ID.
+Timestamps are returned in UTC. Empty databases return zero counts and empty
+lists. The total counts all alert rows; the per-device lists join alerts to
+registered devices.
+
+The SQLAlchemy queries use `COUNT` and `GROUP BY`, a left outer join for
+zero-alert devices, an inner join with `HAVING` for repeated alerts, and a
+correlated latest-alert subquery using `AND`/`OR`. Inspect plans against the
+local database with SQLite's `EXPLAIN QUERY PLAN` when investigating
+performance. On the small lab database, SQLite scans devices and alerts,
+uses the device primary-key index and creates temporary grouping/sorting
+structures; it also scans alerts in the correlated latest-alert subquery.
+No new index is added without a representative workload: an index on
+`alerts(device_id, timestamp, id)` may be useful for larger alert histories
+and should be measured before introducing a schema migration.
+
+The dashboard's device analytics bars and alert analytics use
+`GET /analytics/devices` via the Vite proxy. Repeated-alert counts come from
+the returned device list, and latest cards show the latest alert per device.
+Analytics reload after a successful registration and have independent
+loading, empty, error and retry states. Inventory filters do not alter the
+overall analytics.
+
+### Demo alerts
+
+Back up the existing database before seeding or cleanup. For example, from
+the project root, this creates a SQLite snapshot outside the repository and
+refuses to overwrite an existing backup:
+
+```bash
+python -c "import sqlite3; from pathlib import Path; p=Path('../NetPulse-backups/netpulse-before-alerts.db'); p.parent.mkdir(parents=True, exist_ok=True); p.open('xb').close(); src=sqlite3.connect('file:netpulse.db?mode=ro', uri=True); dst=sqlite3.connect(p); src.backup(dst); print('Backup integrity:', dst.execute('PRAGMA integrity_check').fetchone()[0]); dst.close(); src.close()"
+```
+
+After confirming the backup is valid, run:
+
+```bash
+python scripts/seed_demo_alerts.py
+python scripts/seed_demo_alerts.py
+```
+
+The script adds four uniquely marked alerts to the existing Hands-on 5
+Cisco core router, branch switch and backup server. It identifies devices by
+name and IP, requires exactly one match for each, and stops on a conflicting
+marker. Two alerts belong to the router; no device status is changed.
+Repeated runs skip the same alert markers. IDs and inserted/skipped counts
+are printed. Records are demonstrative, not real offline transitions.
+
+To remove only these exact marked alerts from their matching devices, run
+`python scripts/seed_demo_alerts.py --cleanup`. Cleanup does not alter device
+rows or other alerts; it also requires the three matching devices to exist.
+Backups and the local database should not be committed or included in a
+source archive.
 
 ## Architecture
 

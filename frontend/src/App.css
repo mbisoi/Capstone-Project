@@ -321,6 +321,155 @@
   color: var(--orange);
 }
 
+.analytics-section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-top: 34px;
+}
+
+.analytics-card,
+.analytics-state {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 7px 22px rgb(22 39 61 / 4%);
+}
+
+.analytics-state {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.analytics-heading h2 {
+  margin: 0;
+  color: var(--navy);
+  font-size: 18px;
+}
+
+.analytics-card h3 {
+  margin: 22px 0 10px;
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.analytics-empty {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.bar-legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 20px;
+  color: #536477;
+  font-size: 12px;
+}
+
+.bar-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.legend-dot.online,
+.bar-online {
+  background: var(--green);
+}
+
+.legend-dot.offline,
+.bar-offline {
+  background: var(--orange);
+}
+
+.distribution-list,
+.latest-alerts {
+  display: grid;
+  gap: 15px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.distribution-label,
+.latest-alert-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: #536477;
+  font-size: 12px;
+}
+
+.distribution-label .device-type,
+.latest-alert-heading strong {
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.bar-track {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #edf1f4;
+}
+
+.alert-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.alert-counts div {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f7f9fb;
+}
+
+.alert-counts span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.alert-counts strong {
+  color: var(--navy);
+  font-size: 24px;
+}
+
+.latest-alert {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.latest-alert time {
+  color: var(--muted);
+}
+
+.latest-alert p {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+  color: #405064;
+  font-size: 13px;
+}
+
 .inventory-section {
   overflow: hidden;
   border: 1px solid var(--border);
@@ -569,6 +718,15 @@ tbody tr:hover {
 
   .inventory-section {
     margin-top: 26px;
+  }
+
+  .analytics-section {
+    grid-template-columns: 1fr;
+    margin-top: 26px;
+  }
+
+  .analytics-card {
+    padding: 17px 14px;
   }
 
   .inventory-heading {

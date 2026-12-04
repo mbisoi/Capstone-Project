@@ -1,0 +1,9 @@
+Seed repeatability on an isolated copy of the pre-seed backup (not the live database)
+
+$ python scripts/seed_demo_alerts.py
+Inserted: 4; skipped: 0
+Inserted alert IDs: [1, 2, 3, 4]; existing alert IDs: []
+
+$ python scripts/seed_demo_alerts.py
+Inserted: 0; skipped: 4
+Inserted alert IDs: []; existing alert IDs: [1, 2, 3, 4]

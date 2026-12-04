@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AddDeviceForm from './AddDeviceForm'
+import AnalyticsPanel from './AnalyticsPanel'
 import {
   listDevices,
   isDeviceStatus,
@@ -162,6 +163,8 @@ function App() {
           />
         </div>
       </section>
+
+      <AnalyticsPanel key={reloadKey} />
 
       <section aria-labelledby="inventory-heading" className="inventory-section">
         <div className="inventory-heading">
