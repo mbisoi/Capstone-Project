@@ -132,7 +132,35 @@ The tests use fresh in-memory repositories for service-rule unit tests and
 temporary SQLite files for API/database tests. They cover registration,
 errors, status transitions, summaries, probes, persistence and rollback.
 They also check request-ID handling, correlated JSON events, handled errors,
-and redaction. The current suite passes **32 tests**.
+and redaction. The current suite passes **38 tests**.
+
+## Hands-on 5 — Searchable inventory and demo data
+
+`GET /devices` keeps its JSON list response and supports optional `status`,
+`device_type`, case-insensitive `search`, `limit` (1–100) and `offset`
+parameters. Results are sorted by device ID before pagination. Requests with
+only an offset use a default page size of 20; without pagination parameters,
+all matching devices are returned.
+
+Run `python scripts/seed_devices.py` from the project root to add the 15
+Hands-on 5 demo devices to the existing SQLite database. The script uses the
+application's SQLAlchemy session and service, gives demo records stable IDs,
+skips matching names/IP addresses on reruns, and reports inserted/skipped
+counts. It does not update or remove existing records. Run it twice to verify
+idempotency.
+
+The React and TypeScript dashboard in `frontend/` fetches `GET /devices`,
+calculates total/online/offline counts, and displays the returned inventory.
+It includes loading, error and empty states and uses Vite's development proxy
+to reach the API at `http://127.0.0.1:8000`; it contains no sample device data.
+Start the API from the project root, then use a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run build
+npm run dev
+```
 
 ## Architecture
 

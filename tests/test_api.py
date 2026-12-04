@@ -65,6 +65,88 @@ def test_registration_and_two_offline_updates(client, payload):
     }
 
 
+def test_list_devices_filters_searches_and_paginates(client):
+    devices = [
+        {
+            "device_id": "SW-001",
+            "name": "Cisco Access Switch",
+            "device_type": "switch",
+            "ip_address": "192.168.10.4",
+            "status": "online",
+        },
+        {
+            "device_id": "RTR-002",
+            "name": "Cisco Branch Router",
+            "device_type": "router",
+            "ip_address": "192.168.10.2",
+            "status": "online",
+        },
+        {
+            "device_id": "SRV-001",
+            "name": "Database Server",
+            "device_type": "server",
+            "ip_address": "192.168.10.3",
+            "status": "offline",
+        },
+        {
+            "device_id": "RTR-001",
+            "name": "Office Router",
+            "device_type": "router",
+            "ip_address": "192.168.10.1",
+            "status": "offline",
+        },
+    ]
+    for device in devices:
+        assert client.post("/devices", json=device).status_code == 201
+
+    all_devices = client.get("/devices").json()
+    assert [device["device_id"] for device in all_devices] == [
+        "RTR-001",
+        "RTR-002",
+        "SRV-001",
+        "SW-001",
+    ]
+    assert [
+        device["device_id"]
+        for device in client.get("/devices?status=offline").json()
+    ] == ["RTR-001", "SRV-001"]
+    assert [
+        device["device_id"]
+        for device in client.get("/devices?device_type=router").json()
+    ] == ["RTR-001", "RTR-002"]
+    assert [
+        device["device_id"]
+        for device in client.get("/devices?search=CISCO").json()
+    ] == ["RTR-002", "SW-001"]
+    assert [
+        device["device_id"]
+        for device in client.get("/devices?limit=2&offset=1").json()
+    ] == ["RTR-002", "SRV-001"]
+
+
+def test_offset_without_limit_uses_default_page_size(client):
+    for index in range(1, 22):
+        response = client.post(
+            "/devices",
+            json={
+                "device_id": f"DEV-{index:02}",
+                "name": f"Device {index}",
+                "device_type": "server",
+                "ip_address": f"10.0.0.{index}",
+            },
+        )
+        assert response.status_code == 201
+
+    response = client.get("/devices?offset=20")
+    assert response.status_code == 200
+    assert [device["device_id"] for device in response.json()] == ["DEV-21"]
+
+
+@pytest.mark.parametrize("query", ["limit=0", "limit=101", "offset=-1"])
+def test_invalid_list_pagination_returns_422(client, query):
+    assert client.get(f"/devices?{query}").status_code == 422
+
+
 def test_missing_device_returns_404(client):
     response = client.get("/devices/missing")
     assert response.status_code == 404

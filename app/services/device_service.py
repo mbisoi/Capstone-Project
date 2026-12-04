@@ -14,6 +14,7 @@ from app.models import (
     DeviceResponse,
     DeviceStatus,
     DeviceSummary,
+    DeviceType,
 )
 from app.repositories.contracts import DeviceRepository
 
@@ -48,9 +49,43 @@ class DeviceService:
             )
             return registered
 
-    def list(self) -> list[DeviceResponse]:
+    def list(
+        self,
+        status: DeviceStatus | None = None,
+        device_type: DeviceType | None = None,
+        search: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[DeviceResponse]:
         with self._lock:
-            return self.repository.list_devices()
+            devices = self.repository.list_devices()
+            if status is not None:
+                devices = [device for device in devices if device.status == status]
+            if device_type is not None:
+                devices = [
+                    device
+                    for device in devices
+                    if device.device_type == device_type
+                ]
+            query = search.strip().casefold() if search else ""
+            if query:
+                devices = [
+                    device
+                    for device in devices
+                    if any(
+                        query in value.casefold()
+                        for value in (
+                            device.device_id,
+                            device.name,
+                            device.device_type,
+                            device.ip_address,
+                        )
+                    )
+                ]
+            devices.sort(key=lambda device: device.device_id)
+            if limit is None:
+                return devices[offset:]
+            return devices[offset : offset + limit]
 
     def get_device_summary(self) -> DeviceSummary:
         with self._lock:
