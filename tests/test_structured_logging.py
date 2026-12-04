@@ -5,9 +5,11 @@ import structlog
 from fastapi.testclient import TestClient
 
 from app.db.database import get_session
+from app.db.models import UserRow
 from app.dependencies import get_device_service
 from app.logging_config import configure_logging
 from app.main import app
+from app.security import create_access_token
 
 
 def parse_json_events(records) -> list[dict[str, object]]:
@@ -204,6 +206,12 @@ def test_redaction_masks_fake_token_in_json_output(client, caplog):
 def test_unexpected_error_is_logged_without_exception_message(
     isolated_session_factory, caplog
 ):
+    with isolated_session_factory.begin() as session:
+        user = UserRow(username="test-admin", hashed_password="unused", role="admin")
+        session.add(user)
+        session.flush()
+        token = create_access_token(user.id)
+
     def override_get_session():
         session = isolated_session_factory()
         try:
@@ -225,7 +233,7 @@ def test_unexpected_error_is_logged_without_exception_message(
         with TestClient(app, raise_server_exceptions=False) as client:
             response = client.get(
                 "/devices",
-                headers={"X-Request-ID": "lab-trace-error"},
+                headers={"X-Request-ID": "lab-trace-error", "Authorization": f"Bearer {token}"},
             )
     finally:
         app.dependency_overrides.clear()

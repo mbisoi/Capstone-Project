@@ -11,10 +11,10 @@ From the NetPulse project folder:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload --port 8001
 ```
 
-Open http://127.0.0.1:8000/docs to use Swagger. Select `.venv/bin/python` as
+Open http://127.0.0.1:8001/docs to use Swagger. Select `.venv/bin/python` as
 the VS Code interpreter. Device and alert data persist in `netpulse.db` across
 server restarts. The database file is local and ignored by Git; use one server
 process.
@@ -132,7 +132,7 @@ The tests use fresh in-memory repositories for service-rule unit tests and
 temporary SQLite files for API/database tests. They cover registration,
 errors, status transitions, summaries, probes, persistence and rollback.
 They also check request-ID handling, correlated JSON events, handled errors,
-and redaction. The current suite passes **45 tests**.
+and redaction, plus isolated user-model and schema checks.
 
 ## Hands-on 5 — Searchable inventory and demo data
 
@@ -152,7 +152,7 @@ idempotency.
 The React and TypeScript dashboard in `frontend/` fetches `GET /devices`,
 calculates total/online/offline counts, and displays the returned inventory.
 It includes loading, error and empty states and uses Vite's development proxy
-to reach the API at `http://127.0.0.1:8000`; it contains no sample device data.
+to reach the API at `http://127.0.0.1:8001`; it contains no sample device data.
 Start the API from the project root, then use a second terminal:
 
 ```bash
@@ -231,6 +231,60 @@ To remove only these exact marked alerts from their matching devices, run
 rows or other alerts; it also requires the three matching devices to exist.
 Backups and the local database should not be committed or included in a
 source archive.
+
+## Authentication and secure coding
+
+The assessment and remaining limitations are in
+[SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md). Back up `netpulse.db` before
+schema changes. Startup adds the `users` table without replacing device or alert
+tables. SQLite user creation times are recorded as UTC and responses include
+the UTC timezone.
+
+Passwords are stored as Argon2 hashes, not plaintext. A password hash verifies
+credentials; an HS256 signature instead protects the integrity of a 30-minute
+access token. At startup a random local `JWT_SECRET_KEY` is created in the
+ignored `.env` file if none is configured. Keep it private and stable: changing
+it invalidates existing tokens. For deployment, use managed secrets and HTTPS;
+do not use `.env.example` placeholders as actual credentials.
+
+Before creating demo accounts, edit the existing local `.env` file and add
+`DEMO_ADMIN_PASSWORD` and `DEMO_VIEWER_PASSWORD`, each at least 12 characters
+and not a placeholder. Choose distinct passwords locally; never share them in
+chat, commit them, or capture them in screenshots. Leave the existing signing
+key unchanged. Then run from the project root:
+
+```bash
+python -m scripts.seed_users
+python -m scripts.seed_users
+```
+
+The accounts are named `admin` and `viewer`. The first run inserts missing
+accounts; subsequent runs skip existing usernames without changing passwords,
+roles or other records. Editing `.env` later does not change existing account
+passwords. The API and frontend must both be started before signing in.
+
+| Operation | Unauthenticated | Viewer | Admin |
+| --- | --- | --- | --- |
+| Health, login, local docs | Public | Public | Public |
+| Devices, alerts, analytics and simulated probe | 401 | Read | Read |
+| Register device, change status | 401 | 403 | Allowed |
+| `/auth/me` | 401 | Own profile | Own profile |
+
+Use the **Authorize** button in Swagger with a token from `/auth/login`, or
+sign in on the React dashboard at http://127.0.0.1:5173. The dashboard hides
+write controls for viewers, but the API enforces the permissions. The React
+token and profile exist only in memory: logout clears the dashboard and refresh
+requires signing in again. A 401 returns to login; a 403 reports a permission
+error. The probe remains simulated and read-only.
+
+For verification, run `python -m pytest -q`, `git diff --check`, and in
+`frontend/`, `npm run build`. Tests use isolated databases. Browser checks of
+both roles and screenshots must never show passwords, hashes or tokens.
+This lab uses local HTTP and does not provide MFA, refresh tokens, token
+revocation, password reset or production rate limiting.
+
+The local demo screenshots and verification output are in
+[`docs/images/hands-on-8-authentication/`](docs/images/hands-on-8-authentication/).
 
 ## Architecture
 

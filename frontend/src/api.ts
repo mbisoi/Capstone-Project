@@ -1,6 +1,22 @@
 export type DeviceType = 'router' | 'switch' | 'server'
 export type DeviceStatus = 'online' | 'offline'
 
+export type UserProfile = {
+  id: number
+  username: string
+  role: 'admin' | 'viewer'
+  is_active: boolean
+  created_at: string
+}
+
+let activeToken: string | null = null
+let onUnauthorized: (() => void) | null = null
+
+export function setApiSession(token: string | null, onExpired: (() => void) | null) {
+  activeToken = token
+  onUnauthorized = onExpired
+}
+
 export type Device = {
   device_id: string
   name: string
@@ -170,8 +186,14 @@ function errorDetail(payload: unknown): string | null {
   return null
 }
 
-async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
-  const response = await fetch(path, init)
+async function requestJson(
+  path: string,
+  init?: RequestInit,
+  token: string | null = activeToken,
+): Promise<unknown> {
+  const headers = new Headers(init?.headers)
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(path, { ...init, headers })
   const body = await response.text()
   let payload: unknown = null
 
@@ -186,15 +208,59 @@ async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && token && token === activeToken) {
+      onUnauthorized?.()
+    }
     throw new ApiError(
       response.status,
-      errorDetail(payload) ?? `The API returned HTTP ${response.status}.`,
+      response.status === 403
+        ? 'You do not have permission to perform this action.'
+        : response.status === 422
+          ? 'Please check the submitted information.'
+          : errorDetail(payload) ?? `The API returned HTTP ${response.status}.`,
     )
   }
   if (payload === null) {
     throw new Error('The NetPulse API returned an empty response.')
   }
   return payload
+}
+
+export async function login(
+  username: string,
+  password: string,
+  signal: AbortSignal,
+): Promise<{ token: string; user: UserProfile }> {
+  const tokenData = await requestJson('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+    signal,
+  }, null)
+  if (!isRecord(tokenData) || typeof tokenData.access_token !== 'string' || tokenData.token_type !== 'bearer') {
+    throw new Error('The NetPulse API returned an invalid login response.')
+  }
+  const profile = await requestJson('/auth/me', { signal }, tokenData.access_token)
+  if (
+    !isRecord(profile) ||
+    typeof profile.id !== 'number' ||
+    typeof profile.username !== 'string' ||
+    (profile.role !== 'admin' && profile.role !== 'viewer') ||
+    typeof profile.is_active !== 'boolean' ||
+    typeof profile.created_at !== 'string'
+  ) {
+    throw new Error('The NetPulse API returned an invalid profile.')
+  }
+  return {
+    token: tokenData.access_token,
+    user: {
+      id: profile.id,
+      username: profile.username,
+      role: profile.role,
+      is_active: profile.is_active,
+      created_at: profile.created_at,
+    },
+  }
 }
 
 function parseDeviceList(payload: unknown): Device[] {
@@ -233,11 +299,26 @@ export async function listDevices(
   return parseDeviceList(payload)
 }
 
-export async function createDevice(device: DeviceCreate): Promise<Device> {
+export async function createDevice(device: DeviceCreate, signal?: AbortSignal): Promise<Device> {
   const payload = await requestJson('/devices', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(device),
+    signal,
+  })
+  return parseDevice(payload)
+}
+
+export async function updateDeviceStatus(
+  deviceId: string,
+  status: DeviceStatus,
+  signal?: AbortSignal,
+): Promise<Device> {
+  const payload = await requestJson(`/devices/${encodeURIComponent(deviceId)}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+    signal,
   })
   return parseDevice(payload)
 }

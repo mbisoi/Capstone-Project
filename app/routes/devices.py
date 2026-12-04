@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, Query, status
 import structlog
 
+from app.auth import get_current_user, require_admin
 from app.dependencies import get_device_service
 from app.logging_config import safe_device_id
 from app.models import (
@@ -39,6 +40,7 @@ def get_probe_device(
     status_code=status.HTTP_201_CREATED,
     responses=CONFLICT,
     tags=["Devices"],
+    dependencies=[Depends(require_admin)],
 )
 def register_device(
     device: DeviceCreate,
@@ -52,7 +54,12 @@ def register_device(
     return service.register(device)
 
 
-@router.get("/devices", response_model=list[DeviceResponse], tags=["Devices"])
+@router.get(
+    "/devices",
+    response_model=list[DeviceResponse],
+    tags=["Devices"],
+    dependencies=[Depends(get_current_user)],
+)
 def list_devices(
     status: DeviceStatus | None = None,
     device_type: DeviceType | None = None,
@@ -77,7 +84,10 @@ def list_devices(
 
 
 @router.get(
-    "/devices/summary", response_model=DeviceSummary, tags=["Devices"]
+    "/devices/summary",
+    response_model=DeviceSummary,
+    tags=["Devices"],
+    dependencies=[Depends(get_current_user)],
 )
 def get_device_summary(
     service: DeviceService = Depends(get_device_service, scope="function"),
@@ -91,6 +101,7 @@ def get_device_summary(
     response_model=DeviceResponse,
     responses=NOT_FOUND,
     tags=["Devices"],
+    dependencies=[Depends(get_current_user)],
 )
 def get_device(
     device_id: str,
@@ -105,6 +116,7 @@ def get_device(
     response_model=ProbeResponse,
     responses=NOT_FOUND,
     tags=["Devices"],
+    dependencies=[Depends(get_current_user)],
 )
 async def probe_device(
     device: DeviceResponse = Depends(get_probe_device, scope="function"),
@@ -118,6 +130,7 @@ async def probe_device(
     response_model=DeviceResponse,
     responses=NOT_FOUND,
     tags=["Devices"],
+    dependencies=[Depends(require_admin)],
 )
 def update_device_status(
     device_id: str,
@@ -128,7 +141,12 @@ def update_device_status(
     return service.update_status(device_id, update.status)
 
 
-@router.get("/alerts", response_model=list[AlertResponse], tags=["Alerts"])
+@router.get(
+    "/alerts",
+    response_model=list[AlertResponse],
+    tags=["Alerts"],
+    dependencies=[Depends(get_current_user)],
+)
 def list_alerts(
     service: DeviceService = Depends(get_device_service, scope="function"),
 ) -> list[AlertResponse]:

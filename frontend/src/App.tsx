@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AddDeviceForm from './AddDeviceForm'
 import AnalyticsPanel from './AnalyticsPanel'
+import { useAuth } from './auth-context'
+import LoginPage from './LoginPage'
 import {
   listDevices,
   isDeviceStatus,
   isDeviceType,
+  updateDeviceStatus,
   type Device,
   type DeviceStatus,
   type DeviceType,
@@ -12,6 +15,12 @@ import {
 import './App.css'
 
 function App() {
+  const { user } = useAuth()
+  return user ? <Dashboard /> : <LoginPage />
+}
+
+function Dashboard() {
+  const { user, signOut } = useAuth()
   const [allDevices, setAllDevices] = useState<Device[]>([])
   const [visibleDevices, setVisibleDevices] = useState<Device[]>([])
   const [search, setSearch] = useState('')
@@ -22,6 +31,11 @@ function App() {
   const [reloadKey, setReloadKey] = useState(0)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [updating, setUpdating] = useState<string | null>(null)
+  const pendingUpdate = useRef<AbortController | null>(null)
+
+  useEffect(() => () => pendingUpdate.current?.abort(), [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -93,6 +107,29 @@ function App() {
     setReloadKey((key) => key + 1)
   }
 
+  function changeStatus(device: Device) {
+    const controller = new AbortController()
+    pendingUpdate.current = controller
+    setActionError(null)
+    setUpdating(device.device_id)
+    const nextStatus = device.status === 'online' ? 'offline' : 'online'
+    void updateDeviceStatus(device.device_id, nextStatus, controller.signal)
+      .then(() => {
+        if (!controller.signal.aborted) {
+          setIsLoading(true)
+          setReloadKey((key) => key + 1)
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setActionError(cause instanceof Error ? cause.message : 'Unable to update device status.')
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setUpdating(null)
+      })
+  }
+
   const hasActiveFilters = Boolean(search.trim() || statusFilter || typeFilter)
 
   return (
@@ -111,7 +148,9 @@ function App() {
             <span className="source-dot" aria-hidden="true" />
             FastAPI inventory
           </span>
-          <button
+          <span className="account-label">{user?.username} · {user?.role}</span>
+          <button className="secondary-button" onClick={signOut} type="button">Log out</button>
+          {user?.role === 'admin' && <button
             className="primary-button"
             onClick={() => {
               setSuccessMessage(null)
@@ -120,7 +159,7 @@ function App() {
             type="button"
           >
             Add device
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -129,6 +168,7 @@ function App() {
           {successMessage}
         </p>
       )}
+      {actionError && <p className="action-error" role="alert">{actionError}</p>}
 
       {isFormOpen && (
         <AddDeviceForm
@@ -253,18 +293,19 @@ function App() {
                 <th scope="col">Type</th>
                 <th scope="col">IP address</th>
                 <th scope="col">Status</th>
+                {user?.role === 'admin' && <th scope="col">Action</th>}
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="state-cell" role="status">
+                  <td colSpan={user?.role === 'admin' ? 6 : 5} className="state-cell" role="status">
                     Loading device inventory…
                   </td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={5} className="state-cell error-cell">
+                  <td colSpan={user?.role === 'admin' ? 6 : 5} className="state-cell error-cell">
                     <p role="alert">Couldn’t load devices: {error}</p>
                     <button
                       className="retry-button"
@@ -277,7 +318,7 @@ function App() {
                 </tr>
               ) : visibleDevices.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="state-cell">
+                  <td colSpan={user?.role === 'admin' ? 6 : 5} className="state-cell">
                     {hasActiveFilters
                       ? 'No devices match these filters.'
                       : 'No devices are registered yet. Add a device to get started.'}
@@ -296,6 +337,14 @@ function App() {
                         {device.status}
                       </span>
                     </td>
+                    {user?.role === 'admin' && <td>
+                      <button className="secondary-button" type="button"
+                        disabled={updating !== null}
+                        onClick={() => changeStatus(device)}
+                        aria-label={`Set ${device.device_id} ${device.status === 'online' ? 'offline' : 'online'}`}>
+                        {updating === device.device_id ? 'Updating…' : `Set ${device.status === 'online' ? 'offline' : 'online'}`}
+                      </button>
+                    </td>}
                   </tr>
                 ))
               )}

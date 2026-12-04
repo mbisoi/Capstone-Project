@@ -1,4 +1,4 @@
-"""Run with: python -m uvicorn app.main:app --reload."""
+"""Run with: python -m uvicorn app.main:app --reload --port 8001."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -8,12 +8,16 @@ import uuid
 
 import structlog
 from fastapi import FastAPI
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 from starlette.requests import Request
 
 from app.db.database import create_tables
+from app.config import CORS_ORIGINS, get_jwt_secret
 from app.logging_config import (
     REQUEST_ID_PATTERN,
     configure_logging,
@@ -21,6 +25,7 @@ from app.logging_config import (
 )
 from app.routes.devices import router
 from app.routes.analytics import router as analytics_router
+from app.routes.auth import router as auth_router
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
@@ -32,6 +37,7 @@ logger = structlog.get_logger("netpulse.middleware")
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     configure_logging()
+    get_jwt_secret()
     create_tables()
     yield
 
@@ -45,6 +51,19 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(CORS_ORIGINS),
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+)
+
+
+def add_security_headers(response: Response) -> None:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
 
 
 @app.middleware("http")
@@ -67,6 +86,7 @@ async def request_context_middleware(
         response = await call_next(request)
         status_code = response.status_code
         response.headers["X-Request-ID"] = request_id
+        add_security_headers(response)
         return response
     except Exception as error:
         logger.exception(
@@ -121,12 +141,24 @@ async def device_not_found_handler(
 async def unexpected_error_handler(
     request: Request, error: Exception
 ) -> PlainTextResponse:
-    return PlainTextResponse(
+    response = PlainTextResponse(
         "Internal Server Error",
         status_code=500,
         headers={"X-Request-ID": request.state.request_id},
     )
+    add_security_headers(response)
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    request: Request, error: RequestValidationError
+) -> Response:
+    if request.url.path == "/auth/login":
+        return JSONResponse(status_code=422, content={"detail": "Invalid login request."})
+    return await request_validation_exception_handler(request, error)
 
 
 app.include_router(router)
 app.include_router(analytics_router)
+app.include_router(auth_router)

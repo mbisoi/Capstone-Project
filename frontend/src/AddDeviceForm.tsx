@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ApiError,
   createDevice,
@@ -44,6 +44,9 @@ function AddDeviceForm({ onCancel, onSuccess }: AddDeviceFormProps) {
   const [fields, setFields] = useState(initialFields)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const pending = useRef<AbortController | null>(null)
+
+  useEffect(() => () => pending.current?.abort(), [])
 
   function updateField<Key extends keyof FormFields>(
     key: Key,
@@ -76,10 +79,18 @@ function AddDeviceForm({ onCancel, onSuccess }: AddDeviceFormProps) {
     }
 
     setIsSubmitting(true)
-    void createDevice(device)
-      .then(onSuccess)
-      .catch((cause: unknown) => setError(getSubmitError(cause)))
-      .finally(() => setIsSubmitting(false))
+    const controller = new AbortController()
+    pending.current = controller
+    void createDevice(device, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) onSuccess(result)
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) setError(getSubmitError(cause))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsSubmitting(false)
+      })
   }
 
   return (

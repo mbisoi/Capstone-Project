@@ -11,8 +11,8 @@ DeviceStatus = Literal["online", "offline"]
 
 
 class DeviceCreate(BaseModel):
-    device_id: str = Field(min_length=1)
-    name: str = Field(min_length=1)
+    device_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=128)
     device_type: DeviceType
     ip_address: str
     status: DeviceStatus = "online"
@@ -30,6 +30,11 @@ class DeviceCreate(BaseModel):
             ]
         }
     )
+
+    @field_validator("device_id", "name", mode="before")
+    @classmethod
+    def trim_text_fields(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("ip_address")
     @classmethod
